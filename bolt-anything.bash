@@ -7,7 +7,7 @@
 STAGE=
 
 ## File or binary you want to instrument and then bolt
-: ${BINARY:=libLLVM-14.so}
+: "${BINARY:=libLLVM-14.so}"
 
 ## PATH to the target
 BINARYPATH=/usr/lib
@@ -18,10 +18,10 @@ BOLTPATH=~/toolchain/llvm/llvm-bolt/bin
 ## BASEDIR for data
 TOPLEV=~/toolchain/bolt
 
-## Here can be the optimized binarys,  merged fdata and your original binary/file as backup
+## Here can be the optimized binaries,  merged fdata and your original binary/file as backup
 BOLTBIN=${TOPLEV}/bin
 
-## PATH FOR INTRUMENTED DATA
+## PATH FOR INSTRUMENTED DATA
 ## Use a own PATH for it since it creates alot of files
 FDATA=${TOPLEV}/fdata
 
@@ -39,59 +39,54 @@ create_path() {
 }
 
 instrument() {
-
     echo "Instrument binary with llvm-bolt"
     LD_PRELOAD=/usr/lib/libjemalloc.so ${BOLTPATH}/llvm-bolt \
         --instrument \
         --instrumentation-file-append-pid \
-        --instrumentation-file=${FDATA}/${BINARY}.fdata \
-        ${BINARYPATH}/${BINARY} \
-        -o ${BOLTBIN}/${BINARY} || (echo "Could not create instrumented binary"; exit 1)
+        --instrumentation-file="${FDATA}/${BINARY}.fdata" \
+        "${BINARYPATH}/${BINARY}" \
+        -o "${BOLTBIN}/${BINARY}" || (echo "Could not create instrumented binary"; exit 1)
     ## Backup original file
-    sudo cp ${BINARYPATH}/${BINARY} ${BOLTBIN}/${BINARY}.org
-    sudo cp ${BINARYPATH}/${BINARY} ${BINARYPATH}/${BINARY}.org
+    sudo cp "${BINARYPATH}/${BINARY}" "${BOLTBIN}/${BINARY}.org"
+    sudo cp "${BINARYPATH}/${BINARY}" "${BINARYPATH}/${BINARY}.org"
     ## Move instrumented and replace the original one with it for gathering easier a profile
-    sudo cp ${BOLTBIN}/${BINARY} ${BINARYPATH}/${BINARY}
+    sudo cp "${BOLTBIN}/${BINARY}" "${BINARYPATH}/${BINARY}"
 }
 
 merge_fdata() {
-
     echo "Merging generated profiles"
-    LD_PRELOAD=/usr/lib/libjemalloc.so ${BOLTPATH}/merge-fdata ${FDATA}/${BINARY}*.fdata > ${BOLTBIN}/${BINARY}-combined.fdata || (echo "Could not merge fdate"; exit 1)
+    LD_PRELOAD=/usr/lib/libjemalloc.so ${BOLTPATH}/merge-fdata "${FDATA}/${BINARY}"*.fdata > "${BOLTBIN}/${BINARY}-combined.fdata" || (echo "Could not merge fdata"; exit 1)
     ## Removing not needed bloated fdata
-    rm -rf ${FDATA}/${BINARY}*.fdata
+    rm -rf "${FDATA}/${BINARY}"*.fdata
 }
 
 optimize() {
-
     echo "Optimizing binary with generated profile"
-    LD_PRELOAD=/usr/lib/libjemalloc.so ${BOLTPATH}/llvm-bolt ${BOLTBIN}/${BINARY}.org \
-        --data ${BOLTBIN}/${BINARY}-combined.fdata \
-        -o ${BOLTBIN}/${BINARY}.bolt \
-        -reorder-blocks=ext-tsp
-        -reorder-functions=cdsort
-        -split-functions
-        -split-all-cold
-        -split-eh
-        -dyno-stats
-        -icf=1
-        -use-gnu-stack
+    LD_PRELOAD=/usr/lib/libjemalloc.so ${BOLTPATH}/llvm-bolt "${BOLTBIN}/${BINARY}.org" \
+        --data "${BOLTBIN}/${BINARY}-combined.fdata" \
+        -o "${BOLTBIN}/${BINARY}.bolt" \
+        -reorder-blocks=ext-tsp \
+        -reorder-functions=cdsort \
+        -split-functions \
+        -split-all-cold \
+        -split-eh \
+        -dyno-stats \
+        -icf=1 \
+        -use-gnu-stack \
         -plt=hot || (echo "Could not optimize the binary"; exit 1)
 }
 
 move_binary() {
-
-    echo "You can find now your optimzed binary at ${BOLTBIN}"
-    sudo rm -rf ${FDATA}/${BINARY}.fdata*
-    sudo cp ${BOLTBIN}/${BINARY}.bolt ${BINARYPATH}/${BINARY}
+    echo "You can find now your optimized binary at ${BOLTBIN}"
+    sudo rm -rf "${FDATA}/${BINARY}.fdata"*
+    sudo cp "${BOLTBIN}/${BINARY}.bolt" "${BINARYPATH}/${BINARY}"
 }
 
 build_llvm_bolt ()  {
-
     TOPLEV=~/toolchain/llvm
     mkdir -p ${TOPLEV}
     cd ${TOPLEV} || (echo "Could not enter ${TOPLEV} directory"; exit 1)
-    git clone --depth=1 https://github.com/llvm/llvm-project.git
+    [ -d llvm-project ] || git clone --branch=release/18.x --depth=1 https://github.com/llvm/llvm-project.git
 
     mkdir -p stage1 || (echo "Could not create stage1 directory"; exit 1)
     cd stage1 || (echo "Could not enter stage 1 directory"; exit 1)
@@ -115,13 +110,13 @@ build_llvm_bolt ()  {
         -DLLVM_ENABLE_PROJECTS="clang;lld;bolt;compiler-rt" \
         -DLLVM_TARGETS_TO_BUILD="X86" \
         -DCMAKE_EXE_LINKER_FLAGS="-Wl,--push-state -Wl,-whole-archive -ljemalloc_pic -Wl,--pop-state -lpthread -lstdc++ -lm -ldl" \
-        -DCMAKE_BUILD_TYPE=Release \
         -DLLVM_BUILD_UTILS=OFF \
         -DLLVM_ENABLE_BACKTRACES=OFF \
         -DLLVM_ENABLE_WARNINGS=OFF \
         -DLLVM_INCLUDE_TESTS=OFF \
         -DLLVM_ENABLE_TERMINFO=OFF \
-        -DCMAKE_INSTALL_PREFIX=${TOPLEV}/llvm-bolt || (echo "Could not configure project!"; exit 1)
+        -DCMAKE_INSTALL_PREFIX=${TOPLEV}/llvm-bolt \
+        || (echo "Could not configure project!"; exit 1)
 
     echo "== Start Build"
     ninja install || (echo "Could not build project!"; exit 1)
